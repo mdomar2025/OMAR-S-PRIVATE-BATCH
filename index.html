@@ -525,7 +525,7 @@ const loadA=async()=>{const{data}=await sb.from('attendance').select('student_id
 const loadM=async()=>{setL(await loadLim());const{data:d}=await sb.rpc('class_days',{cid:ch.id});setDays((d||[]).length);setDl((d||[]).map(r=>String(r.day).slice(0,10)));
 const{data:cl,error:ce}=await sb.from('classes').select('*').eq('challenge_id',ch.id).order('class_date',{ascending:false}).order('created_at',{ascending:false});if(ce)console.warn(ce.message);setClassList(cl||[]);
 const ids=(cl||[]).map(x=>x.id);if(ids.length){const{data:cp}=await sb.from('class_completions').select('*').in('class_id',ids);const o={};(cp||[]).forEach(x=>{(o[x.class_id]||(o[x.class_id]=new Set())).add(x.student_id)});setComps(o)}else setComps({});
-const{data:e}=await sb.from('exams').select('*').eq('challenge_id',ch.id).order('exam_date',{ascending:false});setEx(e||[]);const{data:l}=await sb.rpc('leaderboard',{cid:ch.id});setLb(l||[]);
+const{data:e}=await sb.from('exams').select('*').eq('challenge_id',ch.id).order('exam_date',{ascending:false});setEx(e||[]);const{data:l}=await sb.rpc('leaderboard',{cid:ch.id});setLb(tieSort(l||[],await loadSpeed()));
 };
 const loadMem=async()=>{const{data}=await sb.from('challenge_members').select('student_id').eq('challenge_id',ch.id);setMem(new Set((data||[]).map(r=>r.student_id)))};
 useEffect(()=>{loadM();loadMem()},[]);useEffect(()=>{loadA()},[date]);
@@ -543,7 +543,7 @@ const T=(k,l)=>(show&&!show.includes(k))?null:html`<button class=${'tab '+(tab==
 return html`<div><div class="text-xl font-bold gold mb-3">${ch.name}</div><div class="flex gap-2 mb-4 overflow-x-auto">${T('classes','ক্লাস')}${T('att','✅ হাজিরা')}${T('note','📒 নোট')}${T('cert','🎓 সার্টিফিকেট')}${T('exam','পরীক্ষার ফলাফল')}${T('lb','র‍্যাংকিং')}${!ch.all_students&&T('mem','সদস্য')}</div>
 ${tab==='classes'&&html`<div class="space-y-3"><div class="g p-3 space-y-2"><div class="font-semibold gold">নতুন ক্লাস প্রকাশ করুন</div><input placeholder="ক্লাসের নাম / বিষয়" value=${cf.title} onInput=${e=>setCf({...cf,title:e.target.value})}/><input placeholder="YouTube ভিডিও লিংক" value=${cf.url} onInput=${e=>setCf({...cf,url:e.target.value})}/><div class="grid grid-cols-2 gap-2"><label class="text-xs">ক্লাসের তারিখ<input type="date" value=${cf.date} onInput=${e=>setCf({...cf,date:e.target.value})}/></label><label class="text-xs">পয়েন্ট<input type="number" min="0" value=${cf.xp} onInput=${e=>setCf({...cf,xp:e.target.value})}/></label></div><label class="text-xs block">সময়সীমা (ঘণ্টা) — এর মধ্যে ক্লাস না করলে সম্পন্ন গণ্য হবে না<input type="number" min="1" value=${cf.lim} onInput=${e=>setCf({...cf,lim:e.target.value})}/></label><button class="btn w-full" disabled=${saving} onClick=${addClass}>${saving?'প্রকাশ হচ্ছে...':'ক্লাস প্রকাশ করুন'}</button><div class="text-xs text-blue-200">প্রকাশের পর নির্ধারিত সময়সীমা (ডিফল্ট ২৪ ঘণ্টা) শিক্ষার্থীদের স্ক্রিনে কাউন্টডাউন হিসেবে জ্বলবে। সময় শেষ হলেও আপনি চাইলে নিশ্চিত করে দেরিতে সম্পন্ন চিহ্নিত করতে পারবেন। ডিফল্ট পয়েন্ট ১০।</div></div>
 ${classList.length===0&&html`<div class="g p-4 text-center">এখনো কোনো ক্লাস প্রকাশ করা হয়নি</div>`}${classList.map((c,i)=>{const done=comps[c.id]||new Set(),open=within24(c);return html`<div key=${c.id} class="g p-3 space-y-2"><div class="flex justify-between gap-2"><div><div class="font-semibold">Class ${classList.length-i}: ${c.title}</div><div class="text-xs text-blue-200">${c.class_date} · ${c.xp||0} পয়েন্ট · ${done.size}/${act.length} সম্পন্ন</div></div><div class="text-right shrink-0"><${CD} c=${c} L=${L} done=${false}/><div class="text-[11px] text-blue-200 mt-1">সীমা: ${bnD(limH(L,c))} ঘণ্টা</div><button class="underline text-xs" onClick=${()=>editLimFor(c,L,setL)}>⏱ সময়সীমা বদলান</button></div></div>${c.youtube_url&&html`<a class="btn block text-center" target="_blank" rel="noopener" href=${c.youtube_url}>▶ YouTube লিংক</a>`}<button type="button" class="btn block w-full" onClick=${()=>waShare(c)}>📲 WhatsApp এ পাঠান</button><div class="text-sm font-semibold">কারা ক্লাসটি করেছে?</div><div class="grid grid-cols-1 gap-1">${act.map(s=>html`<label key=${s.id} class="flex items-center justify-between rounded-lg bg-white/5 p-2"><span>${s.name}</span><input type="checkbox" class="!w-6 !h-6 accent-yellow-400" checked=${done.has(s.id)} onChange=${()=>toggleDone(c,s)}/></label>`)}</div><div class="text-xs text-blue-200">শিক্ষার্থীর নাম ট্যাপ করলেই ওই তারিখের ক্লাস সম্পন্ন হিসেবে গণনা হবে।</div></div>`})}</div>`}
-${tab==='note'&&html`<${NoteAdmin} students=${act}/>`}${tab==='cert'&&html`<${CertAdmin} students=${act} classList=${classList} comps=${comps}/>`}${tab==='att'&&html`<${Attend} classList=${classList} act=${act} comps=${comps} toggle=${toggleDone} markAll=${markAll} markSome=${markSome} markBulk=${markBulk} L=${L} setL=${setL}/>`}${tab==='exam'&&html`<${Exams} act=${act} ex=${ex} reload=${loadM} cid=${ch.id}/>`}${tab==='lb'&&html`<${Board} lb=${lb}/>`}${tab==='mem'&&html`<div class="g divide-y divide-white/10">${st.filter(s=>s.active).map(s=>html`<label key=${s.id} class="flex items-center justify-between p-3"><span>${s.name}</span><input type="checkbox" class="!w-6 !h-6 accent-yellow-400" checked=${mem.has(s.id)} onChange=${()=>tm(s)}/></label>`)}</div>`}</div>`}
+${tab==='note'&&html`<${NoteAdmin} students=${act}/>`}${tab==='cert'&&html`<${CertAdmin} students=${act} classList=${classList} comps=${comps}/>`}${tab==='att'&&html`<${Attend} classList=${classList} act=${act} comps=${comps} toggle=${toggleDone} markAll=${markAll} markSome=${markSome} markBulk=${markBulk} reload=${loadM} L=${L} setL=${setL}/>`}${tab==='exam'&&html`<${Exams} act=${act} ex=${ex} reload=${loadM} cid=${ch.id}/>`}${tab==='lb'&&html`<${Board} lb=${lb}/>`}${tab==='mem'&&html`<div class="g divide-y divide-white/10">${st.filter(s=>s.active).map(s=>html`<label key=${s.id} class="flex items-center justify-between p-3"><span>${s.name}</span><input type="checkbox" class="!w-6 !h-6 accent-yellow-400" checked=${mem.has(s.id)} onChange=${()=>tm(s)}/></label>`)}</div>`}</div>`}
 
 const ytId=u=>{const m=String(u||'').match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/);return m?m[1]:null};
 const nzT=t=>String(t||'').normalize('NFC').toLowerCase().replace(/[\u200c\u200d]/g,'').replace(/[^\p{L}\p{M}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();
@@ -662,6 +662,10 @@ ${op&&html`<div style=${{position:'fixed',top:'112px',right:'8px',left:'8px',zIn
 ${inline!==false&&dl.length>0&&html`<div class="space-y-3">${dl.map(card)}</div>`}</div>`}
 
 
+const SPD_KEY='comment_speed';
+const loadSpeed=async()=>{try{const r=await sb.from('app_settings').select('value').eq('key',SPD_KEY).maybeSingle();return(r.data&&r.data.value&&typeof r.data.value==='object')?r.data.value:{}}catch(e){return{}}};
+const saveSpeed=async patch=>{try{const cur=await loadSpeed();Object.keys(patch).forEach(k=>{cur[k]=patch[k]});const{error}=await sb.from('app_settings').upsert({key:SPD_KEY,value:cur,updated_at:new Date().toISOString()});return error}catch(e){return e}};
+const tieSort=(lb,spd)=>{const avg={};Object.values(spd||{}).forEach(m=>{Object.keys(m||{}).forEach(sid=>{(avg[sid]||(avg[sid]=[])).push(+m[sid])})});const av=id=>{const a=avg[id];return a&&a.length?a.reduce((x,y)=>x+y,0)/a.length:Infinity};return (lb||[]).map((r,i)=>({r,i})).sort((a,b)=>(b.r.score-a.r.score)||(av(a.r.student_id)-av(b.r.student_id)||0)||(a.i-b.i)).map(x=>x.r)};
 const lsG=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:v}catch(e){return d}};const lsS=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 const lsJ=(k,d)=>{try{return JSON.parse(localStorage.getItem(k)||'null')||d}catch(e){return d}};
 const ytTok=cid=>new Promise((ok,no)=>{const go=()=>{try{window.google.accounts.oauth2.initTokenClient({client_id:cid.trim(),scope:'https://www.googleapis.com/auth/youtube.force-ssl',callback:r=>r.access_token?ok(r.access_token):no(new Error(r.error_description||r.error||'সাইন ইন হয়নি'))}).requestAccessToken()}catch(e){no(e)}};if(window.google&&window.google.accounts&&window.google.accounts.oauth2)return go();const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.onload=go;sc.onerror=()=>no(new Error('Google লোড হয়নি, ইন্টারনেট দেখুন'));document.head.appendChild(sc)});
@@ -670,7 +674,7 @@ if(!r.ok){const rs=j.error&&j.error.errors&&j.error.errors[0]&&j.error.errors[0]
 (j.items||[]).forEach(it=>{const x=it.snippet.topLevelComment.snippet;all.push({id:it.snippet.topLevelComment.id,text:x.textDisplay,at:x.publishedAt})});pt=j.nextPageToken||'';pg++}while(pt&&pg<10);return all};
 const ytReply=async(tok,parentId,text)=>{const r=await fetch('https://www.googleapis.com/youtube/v3/comments?part=snippet',{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({snippet:{parentId,textOriginal:text}})});if(!r.ok){const j=await r.json().catch(()=>({}));const e=new Error((j.error&&j.error.message)||('ত্রুটি '+r.status));e.quota=/quota/i.test(JSON.stringify(j));throw e}};
 const avc=n=>{let h=0;for(const ch of String(n))h=(h*31+ch.codePointAt(0))%360;return 'linear-gradient(135deg,hsl('+h+' 58% 55%),hsl('+((h+45)%360)+' 62% 40%))'};
-function BulkYt({classList,act,comps,L,markBulk}){
+function BulkYt({classList,act,comps,L,markBulk,reload}){
 const[key,setKey]=useState(()=>lsG('yt_key','')),[kin,setKin]=useState(''),[cid,setCid]=useState(()=>lsG('yt_cid','')),[rtxt,setRtxt]=useState(()=>lsG('yt_rtxt','✅ হাজিরা সম্পন্ন')),[late,setLate]=useState(()=>lsG('yt_late','0')==='1'),[set,setSet]=useState(false),[busy,setBusy]=useState(false),[prog,setProg]=useState([]),[sum,setSum]=useState(null),[err,setErr]=useState('');
 useEffect(()=>{if(!(window.google&&window.google.accounts)&&!document.querySelector('script[src*="gsi/client"]')){const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';document.head.appendChild(sc)}},[]);
 const cls=[...classList].reverse().filter(c=>ytId(c.youtube_url));
@@ -684,12 +688,12 @@ let tok=null,note='';
 if(cid.trim().length>=20&&lines.length){try{tok=await ytTok(cid)}catch(e){note='Google সাইন-ইন হয়নি — তাই এবার শুধু হাজিরা নেওয়া হলো। রিপ্লাই বাকি থাকল।'}}
 else note=cid.trim().length<20?'রিপ্লাইয়ের জন্য ⚙️ সেটিংসে Google Client ID দিন — এবার শুধু হাজিরা নেওয়া হলো।':'রিপ্লাইয়ের লেখা খালি, তাই রিপ্লাই যায়নি।';
 const upd=(i,p)=>setProg(a=>a.map((x,j)=>j===i?{...x,...p}:x));
-let nNew=0,nRep=0,nAmb=0,nLate=0,nPend=0,stop=false,replyStop=!tok,fail='';
+const spdPatch={};let nNew=0,nRep=0,nAmb=0,nLate=0,nPend=0,stop=false,replyStop=!tok,fail='';
 for(let i=0;i<cls.length&&!stop;i++){const c=cls[i];upd(i,{st:'fetch'});
 let list;try{list=await ytFetchAll(ytId(c.youtube_url),key)}catch(e){upd(i,{st:'err',msg:e.message});if(e.quota||e.badkey){fail=e.message;stop=true}continue}
-const due=dueAt(c,L),by={};let amb=0;
-list.forEach(cm=>{const cands=classify(cm.text,act),tm=new Date(cm.at).getTime();if(cands.length===1){const s=cands[0],o=by[s.id];if(!o||(!o.ok&&tm<=due))by[s.id]={s,id:cm.id,ok:tm<=due}}else if(cands.length>1)amb++});
-const matched=Object.values(by),lateN=matched.filter(o=>!o.ok).length,elig=matched.filter(o=>o.ok||late),done=comps[c.id]||new Set(),fresh=elig.filter(o=>!done.has(o.s.id));
+const due=dueAt(c,L),by={},first={},base=new Date(c.created_at||String(c.class_date).slice(0,10)+'T00:00:00').getTime();let amb=0;
+list.forEach(cm=>{const cands=classify(cm.text,act),tm=new Date(cm.at).getTime();if(cands.length===1){const s=cands[0],o=by[s.id];if(first[s.id]===undefined||tm<first[s.id])first[s.id]=tm;if(!o||(!o.ok&&tm<=due))by[s.id]={s,id:cm.id,ok:tm<=due}}else if(cands.length>1)amb++});
+const sp={};Object.keys(first).forEach(id=>{sp[id]=Math.max(0,first[id]-base)});spdPatch[c.id]=sp;const matched=Object.values(by),lateN=matched.filter(o=>!o.ok).length,elig=matched.filter(o=>o.ok||late),done=comps[c.id]||new Set(),fresh=elig.filter(o=>!done.has(o.s.id));
 if(fresh.length){const ok=await markBulk(fresh.map(o=>({class_id:c.id,student_id:o.s.id})));if(!ok){upd(i,{st:'err',msg:'হাজিরা সেভ হয়নি'});stop=true;continue}}
 const pk='yt_pend_'+c.id,rk='yt_rep_'+c.id;let pend=lsJ(pk,[]);const rd=new Set(lsJ(rk,[]));
 fresh.forEach(o=>{if(!pend.some(x=>x.sid===o.s.id))pend.push({sid:o.s.id,cid:o.id})});pend=pend.filter(x=>!rd.has(x.sid));
@@ -698,7 +702,8 @@ for(const x of [...pend]){if(replyStop)break;try{await ytReply(tok,x.cid,lines[M
 lsS(pk,JSON.stringify(pend));
 nNew+=fresh.length;nRep+=rep;nAmb+=amb;nLate+=late?0:lateN;nPend+=pend.length;
 upd(i,{st:'ok',total:list.length,matched:matched.length,fresh:fresh.length,rep,amb,late:late?0:lateN,pend:pend.length})}
-setSum({nNew,nRep,nAmb,nLate,nPend,note,fail});setBusy(false)};
+if(Object.keys(spdPatch).length){const se=await saveSpeed(spdPatch);if(se)fail=(fail?fail+' · ':'')+'কমেন্টের সময় সেভ হয়নি (র‍্যাংকিং টাই-ব্রেক কাজ করবে না): '+se.message}
+setSum({nNew,nRep,nAmb,nLate,nPend,note,fail});setBusy(false);if(reload)reload()};
 const dn=prog.filter(x=>x.st==='ok'||x.st==='err').length;
 const chip=x=>x.st==='ok'?html`<span class="bk-chip ok">✓ শেষ</span>`:x.st==='err'?html`<span class="bk-chip er">✕ সমস্যা</span>`:x.st==='fetch'?html`<span class="bk-chip f">🔄 চলছে</span>`:html`<span class="bk-chip w">⏳ অপেক্ষা</span>`;
 return html`<div class="bk"><h3>⚡ এক ক্লিকে সব হাজিরা</h3>
@@ -710,7 +715,7 @@ ${prog.length>0&&html`<div class="space-y-2 mt-3" style=${{position:'relative'}}
 ${sum&&html`<div class="bk-sum mt-3" style=${{position:'relative'}}><div class="n"><div><b>${bnD(sum.nNew)}</b><span>নতুন হাজিরা</span></div><div><b>${bnD(sum.nRep)}</b><span>রিপ্লাই গেছে</span></div><div><b>${bnD(sum.nPend)}</b><span>রিপ্লাই বাকি</span></div></div>${sum.nAmb>0&&html`<div class="text-xs" style=${{color:'#fde9b8'}}>⚠ ${bnD(sum.nAmb)}টি কমেন্ট একাধিক নামে মেলায় বাদ গেছে — নিচের হাতে হাজিরায় দিন।</div>`}${sum.nLate>0&&html`<div class="text-xs" style=${{color:'#fde9b8'}}>⏱ ${bnD(sum.nLate)}জন সময়ের পরে কমেন্ট করায় বাদ গেছে (সেটিংসে চালু করলে ধরা হবে)।</div>`}${sum.note&&html`<div class="text-xs" style=${{color:'#fde9b8'}}>${sum.note}</div>`}${sum.fail&&html`<div class="text-xs" style=${{color:'#ffd5d5'}}>⚠ ${sum.fail}</div>`}</div>`}
 </div>`}
 
-function Attend({classList,act,comps,toggle,markAll,markSome,markBulk,L,setL}){
+function Attend({classList,act,comps,toggle,markAll,markSome,markBulk,reload,L,setL}){
 const[sel,setSel]=useState(null),[q,setQ]=useState(''),[yt,setYt]=useState(false),[man,setMan]=useState(false);
 const c=classList.find(x=>x.id===sel)||classList[0];
 if(!c)return html`<div class="g p-4 text-center">এখনো কোনো ক্লাস প্রকাশ করা হয়নি। আগে “ক্লাস” ট্যাব থেকে ক্লাস যোগ করুন।</div>`;
@@ -719,7 +724,7 @@ const nq=q.trim().toLowerCase();
 const list=[...act].sort((a,b)=>String(a.name).localeCompare(String(b.name),'bn')).filter(x=>!nq||String(x.name).toLowerCase().includes(nq));
 const no=classList.length-classList.indexOf(c);
 return html`<div class="space-y-3" style=${{overflowAnchor:'none'}}>
-<${BulkYt} classList=${classList} act=${act} comps=${comps} L=${L} markBulk=${markBulk}/>
+<${BulkYt} classList=${classList} act=${act} comps=${comps} L=${L} markBulk=${markBulk} reload=${reload}/>
 <div class="g p-3 space-y-2" style=${{position:'sticky',top:0,zIndex:20,background:'#fff',boxShadow:'0 6px 16px rgba(30,90,170,.18)'}}>
 <div class="flex gap-2 overflow-x-auto pb-1">${classList.map((x,i)=>html`<button key=${x.id} type="button" class=${'tab whitespace-nowrap '+(x.id===c.id?'on':'g')} onClick=${()=>setSel(x.id)}>Class ${classList.length-i}</button>`)}</div>
 <div class="flex items-center justify-between gap-2"><div class="min-w-0"><div class="font-bold truncate">Class ${no}: ${c.title}</div><div class="text-xs text-blue-300">${c.class_date} · সীমা ${bnD(limH(L,c))} ঘণ্টা</div></div><div class="shrink-0"><${CD} c=${c} L=${L} done=${false}/></div></div>
@@ -788,7 +793,7 @@ ${lb.map((r,i)=>html`<div key=${r.student_id} class=${'p-3 flex justify-between 
 <div class="p-2 text-xs text-center text-blue-200">স্কোর = ক্লাস সম্পন্নের মোট পয়েন্ট</div></div>`}
 
 function SChal({p,ch}){const[d,setD]=useState(null);
-const load=async()=>{const[m,l,k,cl,cp]=await Promise.all([sb.from('marks').select('marks,exams!inner(name,exam_date,total,challenge_id)').eq('student_id',p.id).eq('exams.challenge_id',ch.id),sb.rpc('leaderboard',{cid:ch.id}),sb.rpc('challenge_marks',{cid:ch.id}),sb.from('classes').select('*').eq('challenge_id',ch.id).eq('published',true).order('class_date',{ascending:false}).order('created_at',{ascending:false}),sb.from('class_completions').select('class_id,completed_at').eq('student_id',p.id)]);
+const load=async()=>{const[m,l,k,cl,cp]=await Promise.all([sb.from('marks').select('marks,exams!inner(name,exam_date,total,challenge_id)').eq('student_id',p.id).eq('exams.challenge_id',ch.id),sb.rpc('leaderboard',{cid:ch.id}).then(async r=>({...r,data:tieSort(r.data||[],await loadSpeed())})),sb.rpc('challenge_marks',{cid:ch.id}),sb.from('classes').select('*').eq('challenge_id',ch.id).eq('published',true).order('class_date',{ascending:false}).order('created_at',{ascending:false}),sb.from('class_completions').select('class_id,completed_at').eq('student_id',p.id)]);
 setD({m:m.data||[],l:l.data||[],k:k.data||[],classes:cl.data||[],completed:new Set((cp.data||[]).map(x=>x.class_id))})};
 useEffect(()=>{load();const t=setInterval(()=>{if(!document.hidden)load()},90000);return()=>clearInterval(t)},[]);
 if(!d)return html`<div class="text-center p-8">লোড হচ্ছে...</div>`;
@@ -893,7 +898,7 @@ loadLim(),
 sb.from('app_settings').select('value').eq('key','features').maybeSingle().then(r=>(r.data&&r.data.value)||{}).catch(()=>({})),
 sb.from('posts').select('created_at').order('created_at',{ascending:false}).limit(1).then(r=>(r.data&&r.data[0]&&r.data[0].created_at)||null).catch(()=>null),
 sb.from('app_settings').select('value').eq('key','guidelines').maybeSingle().then(r=>(r.data&&Array.isArray(r.data.value)&&r.data.value)||[]).catch(()=>[])]);
-const lb={},cm={};chs.forEach((x,i)=>{lb[x.id]=lbs[i];cm[x.id]=cms[i]});
+const spd=await loadSpeed();const lb={},cm={};chs.forEach((x,i)=>{lb[x.id]=tieSort(lbs[i],spd);cm[x.id]=cms[i]});
 setD({chs,cl,lim,fe,lp,gd,done:new Set(cp.map(r=>r.class_id)),up,rm,L:Array.isArray(lv)?[...lv].sort((a,b)=>a.xp-b.xp):[],st,lb,cm})}catch(e){setD(false)}};
 useEffect(()=>{load();const t=setInterval(()=>{if(!document.hidden)load()},90000);return()=>clearInterval(t)},[]);
 useEffect(()=>{if(tab==='guide'&&d&&Array.isArray(d.gd)&&d.gd[0]&&d.gd[0].at){try{localStorage.setItem('guide_seen',d.gd[0].at)}catch(e){}setGSeen(d.gd[0].at)}},[tab,d]);
